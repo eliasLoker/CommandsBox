@@ -27,7 +27,7 @@ commitment to ship on the App Store.
 * **Localization:** Supports 10 languages (English, German, French, Spanish, Indonesian, Hindi, Japanese, Korean, Brazilian Portuguese, and Russian). The Compose UI and shared ViewModel text use **JetBrains Compose resources**; the native SwiftUI app (`:app-ios-native`) uses **Moko Resources** for its labels and assets. Both are sourced from `:common-resources` (Moko inputs are generated from the shared resources).
 * **Cross-Platform Database:** **Room** implementation that works on Android, Desktop, and the iOS Simulator.
 * **Dependency Injection:** The configured app integrations use **Metro** compile-time dependency injection.
-* **MVI:** Shared presentation uses **Orbit MVI** containers for state and one-off effects. The retired custom `:multi-mvi` sources are kept only as inactive legacy reference.
+* **MVI:** Active presentation uses **Orbit MVI** in `:common-presentation` for state and one-off effects. The custom `:multi-mvi` code is not used or included in Gradle; its directory is retained only as inactive legacy reference. See the [MVI architecture guide](docs/architecture/mvi.md).
 
 ## 📦 Modules
 
