@@ -1,11 +1,11 @@
 package com.magictools.commandsBox.commonpresentation.ui.home
 
-import com.magictools.multimvi.action.ViewAction
-import com.magictools.multimvi.event.ViewEvent
+sealed interface HomeAction {
+    data object NavigateToSettings : HomeAction
+}
 
-sealed interface HomeAction : ViewAction
-
-sealed interface HomeEvent : ViewEvent
+sealed interface HomeEvent
+data object OnSettingsClicked : HomeEvent
 class OnTabSelected(val tabId: Long) : HomeEvent
 data object OnAddBannerExpandIconClicked : HomeEvent
 data object OnAddTabClicked : HomeEvent

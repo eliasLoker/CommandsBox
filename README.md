@@ -27,6 +27,7 @@ commitment to ship on the App Store.
 * **Localization:** Supports 10 languages (English, German, French, Spanish, Indonesian, Hindi, Japanese, Korean, Brazilian Portuguese, and Russian). The Compose UI and shared ViewModel text use **JetBrains Compose resources**; the native SwiftUI app (`:app-ios-native`) uses **Moko Resources** for its labels and assets. Both are sourced from `:common-resources` (Moko inputs are generated from the shared resources).
 * **Cross-Platform Database:** **Room** implementation that works on Android, Desktop, and the iOS Simulator.
 * **Dependency Injection:** The configured app integrations use **Metro** compile-time dependency injection.
+* **MVI:** Shared presentation uses **Orbit MVI** containers for state and one-off effects. The retired custom `:multi-mvi` sources are kept only as inactive legacy reference.
 
 ## 📦 Modules
 
@@ -40,7 +41,10 @@ commitment to ship on the App Store.
 | `:common-ui` | Shared Compose UI, navigation, and UI dependency injection. |
 | `:data` | Repositories and Room persistence, with platform-specific database setup. |
 | `:common-resources` | Shared Compose resources and localized strings. |
-| `:multi-mvi` | Shared MVI state, events, actions, and collection helpers. |
+
+The `multi-mvi/` directory is retained as inactive legacy reference. It is not
+included in `settings.gradle.kts`, is not a Gradle module, and must not be used
+by new work.
 
 ## ✅ Requirements
 
@@ -104,9 +108,9 @@ localization, and resource details.
   project: `app-ios-native/iosApp/CommandsBoxNative.xcodeproj`, scheme
   `CommandsBoxNative`, static framework `NativeApp`. See
   [`app-ios-native/README.md`](app-ios-native/README.md).
-* Both apps use the shared `:data` repositories, Room schema, MVI helpers, and
-  the iOS platform implementations that are available (Room database in the app
-  sandbox, clipboard access, and Metro dependency wiring).
+* Both apps use the shared `:data` repositories, Room schema, Orbit MVI
+  presentation, and the iOS platform implementations that are available (Room
+  database in the app sandbox, clipboard access, and Metro dependency wiring).
 * Localization and assets: the Compose app uses Compose Resources. Moko Resources
   is configured only for `:app-ios-native`, with generated inputs derived from
   the same `:common-resources` strings, images, and fonts; text produced by the

@@ -35,8 +35,7 @@ struct RootView: View {
                 case .home:
                     HomeView(
                         host: host,
-                        colors: colors,
-                        onSettings: { show(.settings) }
+                        colors: colors
                     )
                 case .settings:
                     SettingsView(
@@ -67,6 +66,11 @@ struct RootView: View {
         .onChange(of: host.settingsBackSignal) { _ in
             if screen == .settings {
                 show(.home)
+            }
+        }
+        .onChange(of: host.homeSettingsSignal) { _ in
+            if screen == .home {
+                show(.settings)
             }
         }
     }

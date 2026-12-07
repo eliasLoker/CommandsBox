@@ -16,7 +16,6 @@ kotlin {
                 implementation(project(":common-ui"))
                 implementation(project(":common-resources"))
                 implementation(project(":data"))
-                implementation(project(":multi-mvi"))
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.coroutines.swing)
 

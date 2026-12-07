@@ -1,6 +1,7 @@
 package com.magictools.commandsbox.appiosnative
 
 import com.magictools.commandsBox.commonpresentation.model.ToastState
+import com.magictools.commandsBox.commonpresentation.ui.home.HomeAction
 import com.magictools.commandsBox.commonpresentation.ui.main.MainViewState
 import com.magictools.commandsBox.commonpresentation.ui.settings.SettingsAction
 import com.magictools.commandsBox.commonpresentation.ui.settings.SettingsViewState
@@ -15,3 +16,6 @@ fun isErrorToast(state: MainViewState): Boolean =
 
 fun isNavigateBackAction(action: SettingsAction): Boolean =
     action == SettingsAction.NavigateBack
+
+fun isNavigateToSettingsAction(action: HomeAction): Boolean =
+    action == HomeAction.NavigateToSettings

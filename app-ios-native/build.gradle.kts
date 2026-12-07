@@ -280,7 +280,6 @@ kotlin {
             isStatic = true
 
             export(project(":common-presentation"))
-            export(project(":multi-mvi"))
             export(project(":data"))
             export("dev.icerock.moko:resources:${libs.versions.moko.resources.get()}")
         }
@@ -290,7 +289,6 @@ kotlin {
         val iosSimulatorArm64Main by getting {
             dependencies {
                 api(project(":common-presentation"))
-                api(project(":multi-mvi"))
                 api(project(":data"))
                 api(libs.moko.resources)
 

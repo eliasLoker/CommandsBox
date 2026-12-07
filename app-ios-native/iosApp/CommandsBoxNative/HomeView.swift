@@ -4,7 +4,6 @@ import SwiftUI
 struct HomeView: View {
     @ObservedObject var host: NativeAppHost
     let colors: AppColors
-    let onSettings: () -> Void
 
     private var state: HomeViewState { host.homeState }
 
@@ -103,7 +102,7 @@ struct HomeView: View {
 
             Button {
                 Keyboard.dismiss()
-                onSettings()
+                host.dispatch(OnSettingsClicked.shared)
             } label: {
                 AppIcon(resource: \.ic_settings, size: 20, color: colors.accentText)
                     .frame(width: 36, height: 36)

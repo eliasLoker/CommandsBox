@@ -2,7 +2,6 @@ package com.magictools.commandsBox.commonpresentation.ui.home
 
 import com.magictools.commandsBox.commonpresentation.model.AddBannerViewState
 import com.magictools.commandsBox.commonpresentation.model.CommandState
-import com.magictools.multimvi.state.ViewState
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -14,7 +13,7 @@ data class HomeViewState(
     val deleteCommandDialogState: DeleteCommandDialogState = DeleteCommandDialogState(),
     val editTabDialogState: EditTabDialogState = EditTabDialogState(),
     val deleteTabDialogState: DeleteTabDialogState = DeleteTabDialogState()
-): ViewState {
+) {
     @Serializable
     data class HomeTab(
         val id: Long,

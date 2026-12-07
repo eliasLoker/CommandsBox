@@ -20,7 +20,6 @@ kotlin {
                 implementation(project(":common-ui"))
                 implementation(project(":common-resources"))
                 implementation(project(":data"))
-                implementation(project(":multi-mvi"))
 
                 implementation(libs.compose.runtime)
                 implementation(libs.compose.foundation)

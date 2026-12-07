@@ -64,13 +64,7 @@ class HomeViewModelBridge internal constructor(
         observations.observeState(onState)
 
     fun observeActions(onAction: (HomeAction) -> Unit): ViewModelSubscription =
-        observations.observe(viewModel.action) { bundle ->
-            bundle.forEach { action ->
-                if (action is HomeAction) {
-                    onAction(action)
-                }
-            }
-        }
+        observations.observe(viewModel.action, onAction)
 
     fun dispatch(event: HomeEvent) {
         viewModel.onNewEvent(event)
@@ -94,13 +88,7 @@ class SettingsViewModelBridge internal constructor(
         observations.observeState(onState)
 
     fun observeActions(onAction: (SettingsAction) -> Unit): ViewModelSubscription =
-        observations.observe(viewModel.action) { bundle ->
-            bundle.forEach { action ->
-                if (action is SettingsAction) {
-                    onAction(action)
-                }
-            }
-        }
+        observations.observe(viewModel.action, onAction)
 
     fun dispatch(event: SettingsEvent) {
         viewModel.onNewEvent(event)

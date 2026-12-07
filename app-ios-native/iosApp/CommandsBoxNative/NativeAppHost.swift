@@ -11,6 +11,7 @@ final class NativeAppHost: ObservableObject {
     @Published private(set) var homeState: HomeViewState
     @Published private(set) var settingsState: SettingsViewState
     @Published private(set) var settingsBackSignal: Int = 0
+    @Published private(set) var homeSettingsSignal: Int = 0
 
     init() {
         IosNativeEntryPointKt.startIosNative()
@@ -48,6 +49,14 @@ final class NativeAppHost: ObservableObject {
             viewModels.settings.observeState { [weak self] state in
                 guard let self else { return }
                 self.onMain { self.settingsState = state }
+            }
+        )
+
+        subscriptions.append(
+            viewModels.home.observeActions { [weak self] action in
+                guard let self else { return }
+                guard NativeUiStringsKt.isNavigateToSettingsAction(action: action) else { return }
+                self.onMain { self.homeSettingsSignal += 1 }
             }
         )
 

@@ -15,7 +15,6 @@ import com.magictools.commandsBox.commonpresentation.utils.AppMainDispatcher
 import com.magictools.commandsBox.commonpresentation.utils.CustomClipboardManager
 import com.magictools.commandsBox.commonpresentation.utils.createViewModelSavedStateHandle
 import com.magictools.commandsBox.commonpresentation.utils.stringprovider.StringProvider
-import dev.zacsweers.metro.AppScope
 import com.magictools.commandsbox.data.MainRepository
 import com.magictools.commandsbox.data.model.TabWithCommandsModel
 import com.magictools.commandsbox.resources.Res
@@ -32,19 +31,22 @@ import com.magictools.commandsbox.resources.edit
 import com.magictools.commandsbox.resources.tab_delete_subtitle
 import com.magictools.commandsbox.resources.tab_delete_title
 import com.magictools.commandsbox.resources.tab_edit_title
-import com.magictools.multimvi.action.actions
-import com.magictools.multimvi.event.listen
-import com.magictools.multimvi.state.viewState
-import com.magictools.multimvi.viewmodelstate.state
+import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactoryKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import org.orbitmvi.orbit.OrbitContainer
+import org.orbitmvi.orbit.OrbitContainerHost
+import org.orbitmvi.orbit.viewmodel.orbitContainer
 
 @AssistedInject
 class HomeViewModel(
@@ -55,18 +57,33 @@ class HomeViewModel(
     private val mainToastEvents: MainToastEvents
 ) : ViewModel() {
 
-    private var state by savedStateHandle.state(initialValue = State())
+    private val orbit = object : OrbitContainerHost<HomeState, HomeViewState, HomeAction> {
+        override val container: OrbitContainer<HomeState, HomeViewState, HomeAction> =
+            this@HomeViewModel.orbitContainer<HomeState, HomeViewState, HomeAction>(
+                initialState = HomeState(),
+                savedStateHandle = savedStateHandle,
+                serializer = HomeState.serializer(),
+                transformState = { it.ui },
+                buildSettings = {
+                    eventLoopDispatcher = { AppMainDispatcher }
+                    intentLaunchingDispatcher = { AppMainDispatcher }
+                }
+            )
+    }
 
-    val viewState by savedStateHandle.viewState(HomeViewState(), HomeViewState.serializer())
+    val viewState: StateFlow<HomeViewState> = orbit.container.externalStateFlow
 
-    val action by actions()
+    val action: Flow<HomeAction> = orbit.container.sideEffectFlow
 
-    val onNewEvent by listen<HomeEvent> { event ->
+    val onNewEvent: (HomeEvent) -> Unit = { event ->
         when (event) {
-            is OnTabSelected -> {
-                val selectedTabName = state.initialTabs
-                    .find { it.tab.id == event.tabId }?.tab?.name ?: ""
-                val commands = state.initialTabs.find { it.tab.id == event.tabId }?.commands?.map {
+            OnSettingsClicked -> orbit.intent {
+                postSideEffect(HomeAction.NavigateToSettings)
+            }
+
+            is OnTabSelected -> orbit.intent {
+                val selectedTab = state.initialTabs.find { it.tab.id == event.tabId }
+                val commands = selectedTab?.commands?.map {
                     CommandState(
                         id = it.id,
                         isEditMode = false,
@@ -74,137 +91,186 @@ class HomeViewModel(
                         description = it.description
                     )
                 } ?: emptyList()
-                viewState.value = viewState.value.copy(
-                    selectedTabId = event.tabId,
-                    addBannerViewState = viewState.value.addBannerViewState.copy(
-                        selectedTabName = selectedTabName
-                    ),
-                    commands = commands
-                )
+                reduce {
+                    state.copy(
+                        ui = state.ui.copy(
+                            selectedTabId = event.tabId,
+                            addBannerViewState = state.ui.addBannerViewState.copy(
+                                selectedTabName = selectedTab?.tab?.name ?: ""
+                            ),
+                            commands = commands
+                        )
+                    )
+                }
             }
 
-            OnAddBannerExpandIconClicked -> viewState.value = viewState.value.copy(
-                addBannerViewState = viewState.value.addBannerViewState.copy(
-                    isExpanded = !viewState.value.addBannerViewState.isExpanded
-                )
-            )
-
-            is OnTabQueryChange -> viewState.value = viewState.value.copy(
-                addBannerViewState = viewState.value.addBannerViewState.copy(
-                    tabInputViewState = viewState.value.addBannerViewState.tabInputViewState.copy(
-                        query = event.text
+            OnAddBannerExpandIconClicked -> orbit.intent {
+                reduce {
+                    state.copy(
+                        ui = state.ui.copy(
+                            addBannerViewState = state.ui.addBannerViewState.copy(
+                                isExpanded = !state.ui.addBannerViewState.isExpanded
+                            )
+                        )
                     )
-                )
-            )
-
-            OnAddTabClicked -> viewModelScope.launch(AppMainDispatcher) {
-                val insertResult =
-                    mainRepository.insertTab(viewState.value.addBannerViewState.tabInputViewState.query)
-                insertResult.onFailure { showFailureToast() }
+                }
             }
 
-            is OnCommandQueryChange -> viewState.value = viewState.value.copy(
-                addBannerViewState = viewState.value.addBannerViewState.copy(
-                    commandInputViewState = viewState.value.addBannerViewState.commandInputViewState.copy(
-                        query = event.text
+            is OnTabQueryChange -> orbit.intent {
+                reduce {
+                    state.copy(
+                        ui = state.ui.copy(
+                            addBannerViewState = state.ui.addBannerViewState.copy(
+                                tabInputViewState = state.ui.addBannerViewState.tabInputViewState.copy(
+                                    query = event.text
+                                )
+                            )
+                        )
                     )
-                )
-            )
+                }
+            }
 
-            is OnDescriptionQueryChange -> viewState.value = viewState.value.copy(
-                addBannerViewState = viewState.value.addBannerViewState.copy(
-                    descriptionInputViewState = viewState.value.addBannerViewState.descriptionInputViewState.copy(
-                        query = event.text
+            OnAddTabClicked -> orbit.intent {
+                val insertResult = mainRepository.insertTab(state.ui.addBannerViewState.tabInputViewState.query)
+                if (insertResult.isFailure) showFailureToast()
+            }
+
+            is OnCommandQueryChange -> orbit.intent {
+                reduce {
+                    state.copy(
+                        ui = state.ui.copy(
+                            addBannerViewState = state.ui.addBannerViewState.copy(
+                                commandInputViewState = state.ui.addBannerViewState.commandInputViewState.copy(
+                                    query = event.text
+                                )
+                            )
+                        )
                     )
-                )
-            )
+                }
+            }
 
-            OnAddCommandClicked -> viewModelScope.launch(AppMainDispatcher) {
+            is OnDescriptionQueryChange -> orbit.intent {
+                reduce {
+                    state.copy(
+                        ui = state.ui.copy(
+                            addBannerViewState = state.ui.addBannerViewState.copy(
+                                descriptionInputViewState = state.ui.addBannerViewState.descriptionInputViewState.copy(
+                                    query = event.text
+                                )
+                            )
+                        )
+                    )
+                }
+            }
+
+            OnAddCommandClicked -> orbit.intent {
                 val insertResult = mainRepository.insertCommand(
-                    tabId = viewState.value.selectedTabId,
-                    command = viewState.value.addBannerViewState.commandInputViewState.query,
-                    description = viewState.value.addBannerViewState.descriptionInputViewState.query
+                    tabId = state.ui.selectedTabId,
+                    command = state.ui.addBannerViewState.commandInputViewState.query,
+                    description = state.ui.addBannerViewState.descriptionInputViewState.query
                 )
-                insertResult.onFailure { showFailureToast() }
+                if (insertResult.isFailure) showFailureToast()
             }
 
-            is OnEnableEditClicked -> viewModelScope.launch(AppMainDispatcher) {
-                val commandItem =
-                    state.initialTabs.find { it.tab.id == viewState.value.selectedTabId }?.commands?.find { it.id == event.id }
-                        ?: return@launch
+            is OnEnableEditClicked -> orbit.intent {
+                val commandItem = state.initialTabs
+                    .find { it.tab.id == state.ui.selectedTabId }
+                    ?.commands
+                    ?.find { it.id == event.id }
+                    ?: return@intent
                 val command = commandItem.text
                 val description = commandItem.description
-                viewState.value = viewState.value.copy(
-                    commands = viewState.value.commands.map {
-                        if (it.id == event.id) {
-                            it.copy(
-                                isEditMode = true,
-                                commandInputViewState = InputViewState(
-                                    query = command,
-                                    hint = stringProvider.getString(Res.string.add_command_hint),
-                                    icon = InputViewState.InputIcon.COMMAND,
-                                    maxLines = 5,
-                                    singleLine = false
-                                ),
-                                descriptionInputViewState = InputViewState(
-                                    query = description,
-                                    hint = stringProvider.getString(Res.string.add_description_hint),
-                                    icon = InputViewState.InputIcon.DESCRIPTION,
-                                    maxLines = 5,
-                                    singleLine = false
-                                ),
-                            )
-                        } else {
-                            it
-                        }
-                    }
-                )
-            }
-
-            is OnEditCloseClicked -> viewState.value = viewState.value.copy(
-                commands = viewState.value.commands.map {
-                    if (it.id == event.id) {
-                        it.copy(isEditMode = false)
-                    } else {
-                        it
-                    }
+                val commandHint = stringProvider.getString(Res.string.add_command_hint)
+                val descriptionHint = stringProvider.getString(Res.string.add_description_hint)
+                reduce {
+                    state.copy(
+                        ui = state.ui.copy(
+                            commands = state.ui.commands.map {
+                                if (it.id == event.id) {
+                                    it.copy(
+                                        isEditMode = true,
+                                        commandInputViewState = InputViewState(
+                                            query = command,
+                                            hint = commandHint,
+                                            icon = InputViewState.InputIcon.COMMAND,
+                                            maxLines = 5,
+                                            singleLine = false
+                                        ),
+                                        descriptionInputViewState = InputViewState(
+                                            query = description,
+                                            hint = descriptionHint,
+                                            icon = InputViewState.InputIcon.DESCRIPTION,
+                                            maxLines = 5,
+                                            singleLine = false
+                                        ),
+                                    )
+                                } else {
+                                    it
+                                }
+                            }
+                        )
+                    )
                 }
-            )
-
-            is OnEditCommandQueryChange -> {
-                viewState.value = viewState.value.copy(
-                    commands = viewState.value.commands.map {
-                        if (it.id == event.id) {
-                            it.copy(
-                                commandInputViewState = it.commandInputViewState.copy(
-                                    query = event.text,
-                                ),
-                            )
-                        } else {
-                            it
-                        }
-                    }
-                )
             }
 
-            is OnEditDescriptionQueryChange -> {
-                viewState.value = viewState.value.copy(
-                    commands = viewState.value.commands.map {
-                        if (it.id == event.id) {
-                            it.copy(
-                                descriptionInputViewState = it.descriptionInputViewState.copy(
-                                    query = event.text,
-                                ),
-                            )
-                        } else {
-                            it
-                        }
-                    }
-                )
+            is OnEditCloseClicked -> orbit.intent {
+                reduce {
+                    state.copy(
+                        ui = state.ui.copy(
+                            commands = state.ui.commands.map {
+                                if (it.id == event.id) {
+                                    it.copy(isEditMode = false)
+                                } else {
+                                    it
+                                }
+                            }
+                        )
+                    )
+                }
             }
 
-            is OnEditApplyClicked -> viewModelScope.launch(AppMainDispatcher) {
-                val command = viewState.value.commands.find { it.id == event.id } ?: return@launch
+            is OnEditCommandQueryChange -> orbit.intent {
+                reduce {
+                    state.copy(
+                        ui = state.ui.copy(
+                            commands = state.ui.commands.map {
+                                if (it.id == event.id) {
+                                    it.copy(
+                                        commandInputViewState = it.commandInputViewState.copy(
+                                            query = event.text,
+                                        ),
+                                    )
+                                } else {
+                                    it
+                                }
+                            }
+                        )
+                    )
+                }
+            }
+
+            is OnEditDescriptionQueryChange -> orbit.intent {
+                reduce {
+                    state.copy(
+                        ui = state.ui.copy(
+                            commands = state.ui.commands.map {
+                                if (it.id == event.id) {
+                                    it.copy(
+                                        descriptionInputViewState = it.descriptionInputViewState.copy(
+                                            query = event.text,
+                                        ),
+                                    )
+                                } else {
+                                    it
+                                }
+                            }
+                        )
+                    )
+                }
+            }
+
+            is OnEditApplyClicked -> orbit.intent {
+                val command = state.ui.commands.find { it.id == event.id } ?: return@intent
                 val newCommand = command.commandInputViewState.query
                 val newDescription = command.descriptionInputViewState.query
                 val updateResult = mainRepository.updateCommand(
@@ -212,180 +278,201 @@ class HomeViewModel(
                     command = newCommand,
                     description = newDescription
                 )
-                updateResult.onFailure { showFailureToast() }
+                if (updateResult.isFailure) showFailureToast()
             }
 
-            is OnCommandDownClicked -> viewModelScope.launch(AppMainDispatcher) {
+            is OnCommandDownClicked -> orbit.intent {
                 val moveResult = mainRepository.moveCommandDown(event.id)
-                moveResult.onFailure { showFailureToast() }
+                if (moveResult.isFailure) showFailureToast()
             }
 
-            is OnCommandUpClicked -> viewModelScope.launch(AppMainDispatcher) {
+            is OnCommandUpClicked -> orbit.intent {
                 val moveResult = mainRepository.moveCommandUp(event.id)
-                moveResult.onFailure { showFailureToast() }
+                if (moveResult.isFailure) showFailureToast()
             }
 
-            is OnDeleteCommandClicked -> viewModelScope.launch(AppMainDispatcher) {
-                val command = viewState.value.commands.find { it.id == event.id } ?: return@launch
-                state = state.copy(commandForDeletionId = command.id)
-                viewState.value = viewState.value.copy(
-                    deleteCommandDialogState = DeleteCommandDialogState(
-                        isVisible = true,
-                        title = stringProvider.getString(Res.string.commands_delete_title),
-                        subtitle = stringProvider.getString(
-                            Res.string.commands_delete_subtitle,
-                            command.command.take(15)
-                        ),
-                        confirmButton = stringProvider.getString(Res.string.delete),
-                        dismissButton = stringProvider.getString(Res.string.cancel),
-                    )
+            is OnDeleteCommandClicked -> orbit.intent {
+                val command = state.ui.commands.find { it.id == event.id } ?: return@intent
+                val title = stringProvider.getString(Res.string.commands_delete_title)
+                val subtitle = stringProvider.getString(
+                    Res.string.commands_delete_subtitle,
+                    command.command.take(15)
                 )
+                val confirmButton = stringProvider.getString(Res.string.delete)
+                val dismissButton = stringProvider.getString(Res.string.cancel)
+                reduce {
+                    state.copy(
+                        commandForDeletionId = command.id,
+                        ui = state.ui.copy(
+                            deleteCommandDialogState = DeleteCommandDialogState(
+                                isVisible = true,
+                                title = title,
+                                subtitle = subtitle,
+                                confirmButton = confirmButton,
+                                dismissButton = dismissButton,
+                            )
+                        )
+                    )
+                }
             }
 
-            OnDeleteCommandDialogConfirm -> viewModelScope.launch(AppMainDispatcher) {
+            OnDeleteCommandDialogConfirm -> orbit.intent {
                 val deleteResult = mainRepository.deleteCommand(state.commandForDeletionId)
-                deleteResult.onSuccess {
-                    state = state.copy(commandForDeletionId = -1L)
-                    viewState.value = viewState.value.copy(
-                        deleteCommandDialogState = viewState.value.deleteCommandDialogState.copy(
-                            isVisible = false
+                reduce {
+                    state.copy(
+                        commandForDeletionId = -1L,
+                        ui = state.ui.copy(
+                            deleteCommandDialogState = state.ui.deleteCommandDialogState.copy(
+                                isVisible = false
+                            )
                         )
                     )
                 }
-                deleteResult.onFailure {
-                    state = state.copy(commandForDeletionId = -1L)
-                    viewState.value = viewState.value.copy(
-                        deleteCommandDialogState = viewState.value.deleteCommandDialogState.copy(
-                            isVisible = false
+                if (deleteResult.isFailure) showFailureToast()
+            }
+
+            OnDeleteCommandDialogDismiss -> orbit.intent {
+                reduce {
+                    state.copy(
+                        commandForDeletionId = -1L,
+                        ui = state.ui.copy(
+                            deleteCommandDialogState = state.ui.deleteCommandDialogState.copy(
+                                isVisible = false
+                            )
                         )
                     )
-                    showFailureToast()
                 }
             }
 
-            OnDeleteCommandDialogDismiss -> {
-                state = state.copy(commandForDeletionId = -1L)
-                viewState.value = viewState.value.copy(
-                    deleteCommandDialogState = viewState.value.deleteCommandDialogState.copy(
-                        isVisible = false
-                    )
-                )
-            }
-
-            is OnTabLeftClicked -> viewModelScope.launch(AppMainDispatcher) {
+            is OnTabLeftClicked -> orbit.intent {
                 val moveResult = mainRepository.moveTabLeft(event.id)
-                moveResult.onFailure { showFailureToast() }
+                if (moveResult.isFailure) showFailureToast()
             }
 
-            is OnTabRightClicked -> viewModelScope.launch(AppMainDispatcher) {
+            is OnTabRightClicked -> orbit.intent {
                 val moveResult = mainRepository.moveTabRight(event.id)
-                moveResult.onFailure { showFailureToast() }
+                if (moveResult.isFailure) showFailureToast()
             }
 
-            is OnTabEditClicked -> viewModelScope.launch(AppMainDispatcher) {
-                val tab =
-                    state.initialTabs.find { it.tab.id == event.id } ?: return@launch
-                state = state.copy(tabForEditId = tab.tab.id)
-                viewState.value = viewState.value.copy(
-                    editTabDialogState = EditTabDialogState(
-                        isVisible = true,
-                        title = stringProvider.getString(Res.string.tab_edit_title),
-                        initialName = tab.tab.name,
-                        confirmButton = stringProvider.getString(Res.string.edit),
-                        dismissButton = stringProvider.getString(Res.string.cancel)
+            is OnTabEditClicked -> orbit.intent {
+                val tab = state.initialTabs.find { it.tab.id == event.id } ?: return@intent
+                val title = stringProvider.getString(Res.string.tab_edit_title)
+                val confirmButton = stringProvider.getString(Res.string.edit)
+                val dismissButton = stringProvider.getString(Res.string.cancel)
+                reduce {
+                    state.copy(
+                        tabForEditId = tab.tab.id,
+                        ui = state.ui.copy(
+                            editTabDialogState = EditTabDialogState(
+                                isVisible = true,
+                                title = title,
+                                initialName = tab.tab.name,
+                                confirmButton = confirmButton,
+                                dismissButton = dismissButton
+                            )
+                        )
                     )
-                )
+                }
             }
 
-            is OnTabEditDialogTextChanged -> viewState.value = viewState.value.copy(
-                editTabDialogState = viewState.value.editTabDialogState.copy(
-                    initialName = event.text
-                )
-            )
+            is OnTabEditDialogTextChanged -> orbit.intent {
+                reduce {
+                    state.copy(
+                        ui = state.ui.copy(
+                            editTabDialogState = state.ui.editTabDialogState.copy(
+                                initialName = event.text
+                            )
+                        )
+                    )
+                }
+            }
 
-            OnTabEditDialogConfirm -> viewModelScope.launch(AppMainDispatcher) {
+            OnTabEditDialogConfirm -> orbit.intent {
                 val renameResult = mainRepository.renameTab(
                     state.tabForEditId,
-                    viewState.value.editTabDialogState.initialName
+                    state.ui.editTabDialogState.initialName
                 )
-                renameResult.onSuccess {
-                    state = state.copy(tabForEditId = -1)
-                    viewState.value = viewState.value.copy(
-                        editTabDialogState = viewState.value.editTabDialogState.copy(
-                            isVisible = false
+                reduce {
+                    state.copy(
+                        tabForEditId = -1L,
+                        ui = state.ui.copy(
+                            editTabDialogState = state.ui.editTabDialogState.copy(
+                                isVisible = false
+                            )
                         )
                     )
                 }
-                renameResult.onFailure {
-                    state = state.copy(tabForEditId = -1)
-                    viewState.value = viewState.value.copy(
-                        editTabDialogState = viewState.value.editTabDialogState.copy(
-                            isVisible = false
+                if (renameResult.isFailure) showFailureToast()
+            }
+
+            OnTabEditDialogDismiss -> orbit.intent {
+                reduce {
+                    state.copy(
+                        tabForEditId = -1L,
+                        ui = state.ui.copy(
+                            editTabDialogState = state.ui.editTabDialogState.copy(
+                                isVisible = false
+                            )
                         )
                     )
-                    showFailureToast()
                 }
             }
 
-            OnTabEditDialogDismiss -> {
-                state = state.copy(tabForEditId = -1)
-                viewState.value = viewState.value.copy(
-                    editTabDialogState = viewState.value.editTabDialogState.copy(
-                        isVisible = false
-                    )
+            is OnDeleteTabClicked -> orbit.intent {
+                val tab = state.initialTabs.find { it.tab.id == event.id } ?: return@intent
+                val title = stringProvider.getString(Res.string.tab_delete_title)
+                val subtitle = stringProvider.getString(
+                    Res.string.tab_delete_subtitle,
+                    tab.tab.name
                 )
+                val confirmButton = stringProvider.getString(Res.string.delete)
+                val dismissButton = stringProvider.getString(Res.string.cancel)
+                reduce {
+                    state.copy(
+                        tabForDeletionId = tab.tab.id,
+                        ui = state.ui.copy(
+                            deleteTabDialogState = HomeViewState.DeleteTabDialogState(
+                                isVisible = true,
+                                title = title,
+                                subtitle = subtitle,
+                                confirmButton = confirmButton,
+                                dismissButton = dismissButton,
+                            )
+                        )
+                    )
+                }
             }
 
-            is OnDeleteTabClicked -> viewModelScope.launch(AppMainDispatcher) {
-                val tab =
-                    state.initialTabs.find { it.tab.id == event.id } ?: return@launch
-                state = state.copy(tabForDeletionId = tab.tab.id)
-                viewState.value = viewState.value.copy(
-                    deleteTabDialogState = HomeViewState.DeleteTabDialogState(
-                        isVisible = true,
-                        title = stringProvider.getString(Res.string.tab_delete_title),
-                        subtitle = stringProvider.getString(
-                            Res.string.tab_delete_subtitle,
-                            tab.tab.name
-                        ),
-                        confirmButton = stringProvider.getString(Res.string.delete),
-                        dismissButton = stringProvider.getString(Res.string.cancel),
+            OnDeleteTabDialogDismiss -> orbit.intent {
+                reduce {
+                    state.copy(
+                        tabForDeletionId = -1L,
+                        ui = state.ui.copy(
+                            deleteTabDialogState = state.ui.deleteTabDialogState.copy(
+                                isVisible = false
+                            )
+                        )
                     )
-                )
+                }
             }
 
-            OnDeleteTabDialogDismiss -> {
-                state = state.copy(tabForDeletionId = -1)
-                viewState.value = viewState.value.copy(
-                    deleteTabDialogState = viewState.value.deleteTabDialogState.copy(
-                        isVisible = false
-                    )
-                )
-            }
-
-            OnDeleteTabDialogConfirm -> viewModelScope.launch(AppMainDispatcher) {
+            OnDeleteTabDialogConfirm -> orbit.intent {
                 val deleteResult = mainRepository.deleteTab(state.tabForDeletionId)
-                deleteResult.onSuccess {
-                    state = state.copy(tabForDeletionId = -1L)
-                    viewState.value = viewState.value.copy(
-                        deleteTabDialogState = viewState.value.deleteTabDialogState.copy(
-                            isVisible = false
+                reduce {
+                    state.copy(
+                        tabForDeletionId = -1L,
+                        ui = state.ui.copy(
+                            deleteTabDialogState = state.ui.deleteTabDialogState.copy(
+                                isVisible = false
+                            )
                         )
                     )
                 }
-                deleteResult.onFailure {
-                    state = state.copy(tabForDeletionId = -1L)
-                    viewState.value = viewState.value.copy(
-                        deleteTabDialogState = viewState.value.deleteTabDialogState.copy(
-                            isVisible = false
-                        )
-                    )
-                    showFailureToast()
-                }
+                if (deleteResult.isFailure) showFailureToast()
             }
 
-            is OnCopyCommandClicked -> viewModelScope.launch(AppMainDispatcher) {
-                val command = viewState.value.commands.find { it.id == event.id } ?: return@launch
+            is OnCopyCommandClicked -> orbit.intent {
+                val command = state.ui.commands.find { it.id == event.id } ?: return@intent
                 customClipboardManager.copy(command.command)
                 mainToastEvents.emit(
                     state = ToastState.Data(
@@ -398,79 +485,88 @@ class HomeViewModel(
     }
 
     init {
+        viewModelScope.launch {
+            orbit.container.stateFlow.collect { }
+        }
+
         viewModelScope.launch(AppMainDispatcher) {
             mainRepository.subscribeToTabs()
                 .catch { showFailureToast() }
                 .collect { tabsWithCommands ->
-                    state = state.copy(initialTabs = tabsWithCommands)
-                    val selectedTabId = when {
-                        tabsWithCommands.isEmpty() -> -1L
-                        else -> when {
-                            viewState.value.selectedTabId != -1L -> viewState.value.selectedTabId
-                            else -> tabsWithCommands.first().tab.id
+                    orbit.intent {
+                        val tabHint = stringProvider.getString(Res.string.add_tab_name_hint)
+                        val commandHint = stringProvider.getString(Res.string.add_command_hint)
+                        val descriptionHint = stringProvider.getString(Res.string.add_description_hint)
+                        reduce {
+                            val selectedTabId = when {
+                                tabsWithCommands.isEmpty() -> -1L
+                                state.ui.selectedTabId != -1L -> state.ui.selectedTabId
+                                else -> tabsWithCommands.first().tab.id
+                            }
+                            val selectedTabName = when {
+                                selectedTabId == -1L -> ""
+                                else -> tabsWithCommands.find { it.tab.id == selectedTabId }?.tab?.name
+                                    ?: ""
+                            }
+                            state.copy(
+                                initialTabs = tabsWithCommands,
+                                ui = state.ui.copy(
+                                    selectedTabId = selectedTabId,
+                                    tabs = tabsWithCommands.map {
+                                        HomeViewState.HomeTab(it.tab.id, it.tab.name)
+                                    },
+                                    addBannerViewState = AddBannerViewState(
+                                        isExpanded = state.ui.addBannerViewState.isExpanded,
+                                        hasTabs = tabsWithCommands.isNotEmpty(),
+                                        selectedTabName = selectedTabName,
+                                        tabInputViewState = InputViewState(
+                                            query = "",
+                                            hint = tabHint,
+                                            maxLines = 1,
+                                            singleLine = true,
+                                            maxLength = MAX_LENGTH_TAB_NAME,
+                                            icon = InputViewState.InputIcon.TAB
+                                        ),
+                                        commandInputViewState = InputViewState(
+                                            query = "",
+                                            hint = commandHint,
+                                            maxLines = 1,
+                                            singleLine = true,
+                                            maxLength = MAX_LENGTH_COMMANDS_FIELDS,
+                                            icon = InputViewState.InputIcon.COMMAND
+                                        ),
+                                        descriptionInputViewState = InputViewState(
+                                            query = "",
+                                            hint = descriptionHint,
+                                            maxLines = 3,
+                                            singleLine = false,
+                                            maxLength = MAX_LENGTH_COMMANDS_FIELDS,
+                                            icon = InputViewState.InputIcon.DESCRIPTION
+                                        )
+                                    ),
+                                    commands = tabsWithCommands.find { it.tab.id == selectedTabId }?.commands?.map {
+                                        CommandState(
+                                            id = it.id,
+                                            isEditMode = false,
+                                            command = it.text,
+                                            description = it.description
+                                        )
+                                    } ?: emptyList()
+                                )
+                            )
                         }
                     }
-                    val selectedTabName = when {
-                        selectedTabId == -1L -> ""
-                        else -> tabsWithCommands.find { it.tab.id == selectedTabId }?.tab?.name
-                            ?: ""
-                    }
-                    viewState.value = viewState.value.copy(
-                        selectedTabId = selectedTabId,
-                        tabs = tabsWithCommands.map {
-                            HomeViewState.HomeTab(it.tab.id, it.tab.name)
-                        },
-                        addBannerViewState = AddBannerViewState(
-                            isExpanded = viewState.value.addBannerViewState.isExpanded,
-                            hasTabs = tabsWithCommands.isNotEmpty(),
-                            selectedTabName = selectedTabName,
-                            tabInputViewState = InputViewState(
-                                query = "",
-                                hint = stringProvider.getString(Res.string.add_tab_name_hint),
-                                maxLines = 1,
-                                singleLine = true,
-                                maxLength = MAX_LENGTH_TAB_NAME,
-                                icon = InputViewState.InputIcon.TAB
-                            ),
-                            commandInputViewState = InputViewState(
-                                query = "",
-                                hint = stringProvider.getString(Res.string.add_command_hint),
-                                maxLines = 1,
-                                singleLine = true,
-                                maxLength = MAX_LENGTH_COMMANDS_FIELDS,
-                                icon = InputViewState.InputIcon.COMMAND
-                            ),
-                            descriptionInputViewState = InputViewState(
-                                query = "",
-                                hint = stringProvider.getString(Res.string.add_description_hint),
-                                maxLines = 3,
-                                singleLine = false,
-                                maxLength = MAX_LENGTH_COMMANDS_FIELDS,
-                                icon = InputViewState.InputIcon.DESCRIPTION
-                            )
-                        ),
-                        commands = tabsWithCommands.find { it.tab.id == selectedTabId }?.commands?.map {
-                            CommandState(
-                                id = it.id,
-                                isEditMode = false,
-                                command = it.text,
-                                description = it.description
-                            )
-                        } ?: emptyList()
-                    )
                 }
         }
     }
 
-    private fun showFailureToast() {
-        viewModelScope.launch(AppMainDispatcher) {
-            mainToastEvents.emit(
-                state = ToastState.Data(
-                    type = ToastState.Type.ERROR,
-                    message = stringProvider.getString(Res.string.common_error)
-                )
+    private suspend fun showFailureToast() {
+        mainToastEvents.emit(
+            state = ToastState.Data(
+                type = ToastState.Type.ERROR,
+                message = stringProvider.getString(Res.string.common_error)
             )
-        }
+        )
     }
 
     @AssistedFactory
@@ -484,11 +580,12 @@ class HomeViewModel(
     }
 
     @Serializable
-    private data class State(
+    private data class HomeState(
         val initialTabs: List<TabWithCommandsModel> = emptyList(),
         val commandForDeletionId: Long = -1L,
         val tabForDeletionId: Long = -1L,
-        val tabForEditId: Long = -1,
+        val tabForEditId: Long = -1L,
+        val ui: HomeViewState = HomeViewState(),
     )
 
     private companion object {

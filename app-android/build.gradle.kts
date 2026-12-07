@@ -42,7 +42,6 @@ kotlin {
 dependencies {
     implementation(project(":common-presentation"))
     implementation(project(":common-ui"))
-    implementation(project(":multi-mvi"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

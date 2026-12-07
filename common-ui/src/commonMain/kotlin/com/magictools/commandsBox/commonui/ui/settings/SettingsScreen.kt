@@ -21,6 +21,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,8 +50,8 @@ import com.magictools.commandsbox.resources.settings_theme_current
 import com.magictools.commandsbox.resources.settings_theme_dark
 import com.magictools.commandsbox.resources.settings_theme_light
 import com.magictools.commandsbox.resources.settings_title
-import com.magictools.multimvi.collectActions
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import kotlinx.coroutines.flow.collect
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -62,16 +63,13 @@ internal fun SettingsScreen(
 ) {
     val viewModel = metroViewModel<SettingsViewModel>()
     val state = viewModel.viewState.collectAsState()
-    viewModel.action.collectActions<SettingsAction>(
-        dismiss = {
-
-        },
-        handle = { action ->
+    LaunchedEffect(viewModel) {
+        viewModel.action.collect { action ->
             when (action) {
                 SettingsAction.NavigateBack -> onBack()
             }
         }
-    )
+    }
     SettingsView(state.value, viewModel.onNewEvent)
 }
 

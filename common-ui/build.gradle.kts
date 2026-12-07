@@ -21,7 +21,6 @@ kotlin {
         val commonMain by getting {
             dependencies {
                 implementation(project(":data"))
-                implementation(project(":multi-mvi"))
                 implementation(project(":common-resources"))
                 implementation(project(":common-presentation"))
 

@@ -16,7 +16,8 @@ Source files:
 
 The ViewModel, ViewState, event, and action types it exposes come from
 `:common-presentation` and are imported from
-`com.magictools.commandsBox.commonpresentation`.
+`com.magictools.commandsBox.commonpresentation`. Orbit container types stay
+private to the ViewModels and are never part of the bridge API.
 
 Entry points:
 
@@ -36,9 +37,12 @@ Each bridge exposes only delegation:
 - `currentState` reads the ViewModel's `viewState.value`.
 - `observeState(onState:)` collects the same `StateFlow` and invokes the
   callback on the main dispatcher.
-- `dispatch(event:)` calls the ViewModel's existing `onNewEvent` handler.
-- `observeActions(onAction:)` is available on Home and Settings. Settings uses
-  it for `SettingsAction.NavigateBack`; Home currently has no actions.
+- `dispatch(event:)` calls the ViewModel's existing `onNewEvent` handler, which
+  starts an Orbit intent.
+- `observeActions(onAction:)` collects the ViewModel's typed effect flow. The
+  flow is backed by Orbit side effects but only the screen's typed action type
+  is exposed. Settings uses it for `SettingsAction.NavigateBack`; Home uses it
+  for `HomeAction.NavigateToSettings`.
 
 `NativeUiStringsKt.isDarkTheme(settingsState:, systemInDarkTheme:)` keeps the
 existing theme rule (`selectedTheme` wins, otherwise follow the system
@@ -47,6 +51,16 @@ appearance) in the native app module instead of depending on the
 
 No bridge stores screen state, validates input, copies data, or implements
 business rules.
+
+## Navigation actions
+
+Home and Settings decide when a navigation action has occurred, and the bridge
+only forwards the typed action to `NativeAppHost`. `NativeAppHost` publishes
+`homeSettingsSignal` for `HomeAction.NavigateToSettings` and
+`settingsBackSignal` for `SettingsAction.NavigateBack`, both on the main
+dispatcher. `RootView` owns the SwiftUI route state and reacts to those signals
+by transitioning to the existing Settings or Home screen. The bridge never
+performs navigation or stores route state.
 
 ## Threading and lifecycle
 
@@ -74,12 +88,13 @@ Compose-based `:app-ios` app.
 
 ## Framework export
 
-The `app-ios-native` framework exports `:common-presentation`, `:multi-mvi`,
-and `:data` in `app-ios-native/build.gradle.kts`. `:common-ui` is not part of
-the native app's dependency or export configuration. `:common-presentation`
-contains the ViewModels and their ViewState/ViewEvent/ViewAction contracts,
-`:multi-mvi` supplies `ViewState`, `ViewEvent`, and `ViewAction`, and `:data`
-supplies `ThemePreference` used by `SettingsViewState`.
+The `app-ios-native` framework exports `:common-presentation` and `:data` in
+`app-ios-native/build.gradle.kts`. `:common-ui` is not part of the native app's
+dependency or export configuration. `:common-presentation` contains the
+ViewModels and their ViewState/event/action contracts on top of Orbit MVI;
+`:data` supplies `ThemePreference` used by `SettingsViewState`. Orbit's own
+types are implementation details of `:common-presentation` and are not
+exported to Swift.
 
 ## Verification
 

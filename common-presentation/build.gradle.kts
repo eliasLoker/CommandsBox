@@ -19,15 +19,23 @@ kotlin {
         val commonMain by getting {
             dependencies {
                 api(project(":data"))
-                api(project(":multi-mvi"))
                 implementation(project(":common-resources"))
 
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.serialization.core)
                 implementation(libs.androidx.lifecycle.viewmodel)
                 implementation(libs.androidx.lifecycle.viewmodel.savedstate)
+                implementation(libs.orbit.core)
+                implementation(libs.orbit.viewmodel)
                 api(libs.metrox.viewmodel)
                 implementation(libs.compose.resources)
+            }
+        }
+
+        val commonTest by getting {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
             }
         }
     }

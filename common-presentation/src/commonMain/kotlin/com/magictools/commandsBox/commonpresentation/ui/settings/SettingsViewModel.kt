@@ -6,19 +6,22 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.magictools.commandsBox.commonpresentation.utils.AppMainDispatcher
 import com.magictools.commandsBox.commonpresentation.utils.createViewModelSavedStateHandle
-import dev.zacsweers.metro.AppScope
 import com.magictools.commandsbox.data.ThemePreference
 import com.magictools.commandsbox.data.ThemePreferences
-import com.magictools.multimvi.action.actions
-import com.magictools.multimvi.event.listen
-import com.magictools.multimvi.state.viewState
+import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactoryKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import org.orbitmvi.orbit.OrbitContainer
+import org.orbitmvi.orbit.OrbitContainerHost
+import org.orbitmvi.orbit.viewmodel.orbitContainer
 
 @AssistedInject
 class SettingsViewModel(
@@ -26,16 +29,28 @@ class SettingsViewModel(
     private val themePreferences: ThemePreferences
 ) : ViewModel() {
 
-    val viewState by savedStateHandle.viewState(
-        SettingsViewState(selectedTheme = themePreferences.selectedTheme.value),
-        SettingsViewState.serializer()
-    )
+    private val orbit = object : OrbitContainerHost<SettingsViewState, SettingsViewState, SettingsAction> {
+        override val container: OrbitContainer<SettingsViewState, SettingsViewState, SettingsAction> =
+            this@SettingsViewModel.orbitContainer<SettingsViewState, SettingsAction>(
+                initialState = SettingsViewState(selectedTheme = themePreferences.selectedTheme.value),
+                savedStateHandle = savedStateHandle,
+                serializer = SettingsViewState.serializer(),
+                buildSettings = {
+                    eventLoopDispatcher = { AppMainDispatcher }
+                    intentLaunchingDispatcher = { AppMainDispatcher }
+                }
+            )
+    }
 
-    val action by actions()
+    val viewState: StateFlow<SettingsViewState> = orbit.container.stateFlow
 
-    val onNewEvent by listen<SettingsEvent> { event ->
+    val action: Flow<SettingsAction> = orbit.container.sideEffectFlow
+
+    val onNewEvent: (SettingsEvent) -> Unit = { event ->
         when (event) {
-            OnBackClicked -> action.emit(SettingsAction.NavigateBack)
+            OnBackClicked -> orbit.intent {
+                postSideEffect(SettingsAction.NavigateBack)
+            }
 
             is OnThemeChanged -> {
                 val theme = when {
@@ -43,15 +58,27 @@ class SettingsViewModel(
                     else -> ThemePreference.LIGHT
                 }
                 themePreferences.setTheme(theme)
-                viewState.value = viewState.value.copy(selectedTheme = theme)
+                orbit.intent {
+                    reduce {
+                        state.copy(selectedTheme = theme)
+                    }
+                }
             }
         }
     }
 
     init {
+        viewModelScope.launch {
+            orbit.container.stateFlow.collect { }
+        }
+
         viewModelScope.launch(AppMainDispatcher) {
             themePreferences.selectedTheme.collect { selectedTheme ->
-                viewState.value = viewState.value.copy(selectedTheme = selectedTheme)
+                orbit.intent {
+                    reduce {
+                        state.copy(selectedTheme = selectedTheme)
+                    }
+                }
             }
         }
     }

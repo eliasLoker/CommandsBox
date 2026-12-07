@@ -45,12 +45,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -93,6 +93,7 @@ import com.magictools.commandsBox.commonpresentation.ui.home.OnEditCloseClicked
 import com.magictools.commandsBox.commonpresentation.ui.home.OnEditCommandQueryChange
 import com.magictools.commandsBox.commonpresentation.ui.home.OnEditDescriptionQueryChange
 import com.magictools.commandsBox.commonpresentation.ui.home.OnEnableEditClicked
+import com.magictools.commandsBox.commonpresentation.ui.home.OnSettingsClicked
 import com.magictools.commandsBox.commonpresentation.ui.home.OnTabEditClicked
 import com.magictools.commandsBox.commonpresentation.ui.home.OnTabEditDialogConfirm
 import com.magictools.commandsBox.commonpresentation.ui.home.OnTabEditDialogDismiss
@@ -122,7 +123,6 @@ import com.magictools.commandsbox.resources.ic_delete
 import com.magictools.commandsbox.resources.ic_edit
 import com.magictools.commandsbox.resources.ic_settings
 import com.magictools.commandsbox.resources.settings_title
-import com.magictools.multimvi.collectActions
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.Font
@@ -136,26 +136,22 @@ internal fun HomeScreen(
 ) {
     val viewModel = metroViewModel<HomeViewModel>()
     val state = viewModel.viewState.collectAsState()
-    viewModel.action.collectActions<HomeAction>(
-        dismiss = {
-
-        },
-        handle = {
-
+    LaunchedEffect(viewModel) {
+        viewModel.action.collect { action ->
+            when (action) {
+                HomeAction.NavigateToSettings -> onSettingsClicked()
+            }
         }
-    )
+    }
     HomeView(
         state = state.value,
-        onSettingsClicked = onSettingsClicked,
         onEvent = viewModel.onNewEvent
     )
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun HomeView(
     state: HomeViewState,
-    onSettingsClicked: () -> Unit,
     onEvent: (HomeEvent) -> Unit
 ) {
     val cascadiaFont = FontFamily(Font(Res.font.CascadiaCodeItalic))
@@ -236,7 +232,7 @@ private fun HomeView(
                         tint = AppTheme.colors.accentText,
                         rotateDegrees = 0f,
                         contentDescription = stringResource(Res.string.settings_title),
-                        onClick = onSettingsClicked
+                        onClick = { onEvent(OnSettingsClicked) }
                     )
                 }
             }
@@ -411,22 +407,22 @@ private fun HomeView(
                         else -> {
                             val direction = if (toIndex >= fromIndex) 1 else -1
                             (
-                                slideInHorizontally(
-                                    animationSpec = tween(
-                                        durationMillis = 300,
-                                        easing = FastOutSlowInEasing
-                                    ),
-                                    initialOffsetX = { direction * tabSlideDistancePx }
-                                ) + fadeIn(animationSpec = tween(durationMillis = 220))
-                            ) togetherWith (
-                                slideOutHorizontally(
-                                    animationSpec = tween(
-                                        durationMillis = 240,
-                                        easing = FastOutSlowInEasing
-                                    ),
-                                    targetOffsetX = { -direction * tabSlideDistancePx }
-                                ) + fadeOut(animationSpec = tween(durationMillis = 160))
-                            ) using SizeTransform(clip = true)
+                                    slideInHorizontally(
+                                        animationSpec = tween(
+                                            durationMillis = 300,
+                                            easing = FastOutSlowInEasing
+                                        ),
+                                        initialOffsetX = { direction * tabSlideDistancePx }
+                                    ) + fadeIn(animationSpec = tween(durationMillis = 220))
+                                    ) togetherWith (
+                                    slideOutHorizontally(
+                                        animationSpec = tween(
+                                            durationMillis = 240,
+                                            easing = FastOutSlowInEasing
+                                        ),
+                                        targetOffsetX = { -direction * tabSlideDistancePx }
+                                    ) + fadeOut(animationSpec = tween(durationMillis = 160))
+                                    ) using SizeTransform(clip = true)
                         }
                     }
                 },
@@ -721,7 +717,6 @@ private fun SplashScreen_Preview() {
                     )
                 }
             ),
-            onSettingsClicked = {},
             onEvent = {}
         )
     }
